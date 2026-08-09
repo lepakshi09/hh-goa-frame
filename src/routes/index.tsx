@@ -5,7 +5,6 @@ import {
   renderIdCard,
   renderProfileFrame,
 } from "@/lib/frame-render";
-import { cloudinaryConfigured, uploadToCloudinary } from "@/lib/cloudinary";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -17,7 +16,6 @@ export const Route = createFileRoute("/")({
           "Make your Hacker House Goa 2026 profile frame or Builder ID card in seconds. Upload a photo, preview instantly, download and share with #FrameInGoa.",
       },
       { property: "og:title", content: "HH Goa 2026 Frame Generator" },
-      { property: "og:image", content: "/og-default.png" },
       {
         property: "og:description",
         content:
@@ -40,7 +38,6 @@ function Index() {
   const [title, setTitle] = useState(randomBuilderTitle());
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [sharing, setSharing] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const handleFile = useCallback((file: File | undefined) => {
@@ -92,77 +89,35 @@ function Index() {
     a.click();
   };
 
-  const canvasToBlob = (c: HTMLCanvasElement): Promise<Blob | null> =>
-    new Promise((res) => c.toBlob((b) => res(b), "image/png"));
-
-  // Only use the OS-level native share sheet on actual phones — on
-  // desktop Chrome/Edge, navigator.share opens a confusing "share to any
-  // installed app" popup instead of going straight to X.
-  const isMobileDevice = () =>
-    typeof navigator !== "undefined" &&
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
   const share = async () => {
     const c = canvasRef.current;
-    if (!c) return;
-
-    const caption =
+    const text =
       tab === "card"
         ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
         : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
-
-    setSharing(true);
-    try {
-      const blob = await canvasToBlob(c);
-      if (!blob) return;
-
-      // ---- Mobile only: native share sheet, attaches the image directly ----
-      if (isMobileDevice() && navigator.canShare) {
+    if (c && navigator.canShare) {
+      const blob: Blob | null = await new Promise((res) =>
+        c.toBlob((b) => res(b), "image/png"),
+      );
+      if (blob) {
         const file = new File([blob], "hh-goa-2026.png", { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           try {
-            await navigator.share({ files: [file], text: caption });
+            await navigator.share({ files: [file], text });
             return;
           } catch {
-            /* user cancelled or share failed — fall through */
+            /* fall through to tweet intent */
           }
         }
       }
-
-      // ---- Desktop (and mobile fallback): upload to Cloudinary so the
-      // tweet link shows a real image preview card, then open X directly ----
-      if (cloudinaryConfigured) {
-        try {
-          const url = await uploadToCloudinary(blob);
-          const shareLink = `${window.location.origin}/share?img=${encodeURIComponent(
-            url,
-          )}&name=${encodeURIComponent(name)}&mode=${tab}`;
-          window.open(
-            `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-              caption + " " + shareLink,
-            )}`,
-            "_blank",
-            "noopener",
-          );
-          return;
-        } catch {
-          setError("Couldn't upload the image for preview — downloading instead.");
-        }
-      }
-
-      // ---- Last resort: download the PNG, open composer, attach manually ----
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "hh-goa-2026.png";
-      a.click();
-      window.open(
-        `https://twitter.com/intent/tweet?text=${encodeURIComponent(caption)}`,
-        "_blank",
-        "noopener",
-      );
-    } finally {
-      setSharing(false);
     }
+    window.open(
+      `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(
+        typeof window !== "undefined" ? window.location.href : "",
+      )}`,
+      "_blank",
+      "noopener",
+    );
   };
 
   return (
@@ -297,11 +252,11 @@ function Index() {
                 Download JPEG
               </button>
               <button
-                disabled={!img || sharing}
+                disabled={!img}
                 onClick={share}
                 className="w-full rounded-xl bg-ink px-4 py-3 text-sm font-bold text-lime transition hover:brightness-125 disabled:opacity-40"
               >
-                {sharing ? "Preparing…" : "Share with #FrameInGoa"}
+                Share with #FrameInGoa
               </button>
             </div>
           </section>
