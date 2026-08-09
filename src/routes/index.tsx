@@ -91,19 +91,22 @@ function Index() {
 
   const share = () => {
     const text =
-      tab === "card"
-        ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
-        : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
+    tab === "card"
+      ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
+      : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
 
-        // Always give a valid URL here
-    const shareUrl = preview ?? "https://hh-goa-frame.vercel.app";
+  // Always use a valid URL here
+    const shareUrl = "https://hh-goa-frame-indol.vercel.app";
 
+  // Direct X (Twitter) intent link
     const xUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(
-      text
-      )}&url=${encodeURIComponent(shareUrl)}`;
+    text
+  )}&url=${encodeURIComponent(https://hh-goa-frame-indol.vercel.app/)}`;
 
-    window.open(xUrl, "_blank", "noopener,noreferrer");
+  // Open in a new tab/window
+  window.open(xUrl, "_blank", "noopener,noreferrer");
   };
+
 
 
 
