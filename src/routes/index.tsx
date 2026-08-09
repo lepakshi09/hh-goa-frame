@@ -95,6 +95,13 @@ function Index() {
   const canvasToBlob = (c: HTMLCanvasElement): Promise<Blob | null> =>
     new Promise((res) => c.toBlob((b) => res(b), "image/png"));
 
+  // Only use the OS-level native share sheet on actual phones — on
+  // desktop Chrome/Edge, navigator.share opens a confusing "share to any
+  // installed app" popup instead of going straight to X.
+  const isMobileDevice = () =>
+    typeof navigator !== "undefined" &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   const share = async () => {
     const c = canvasRef.current;
     if (!c) return;
@@ -109,9 +116,8 @@ function Index() {
       const blob = await canvasToBlob(c);
       if (!blob) return;
 
-      // ---- Preferred: mobile native share sheet (attaches the image file
-      // directly, works great on phones, no link preview needed at all) ----
-      if (navigator.canShare) {
+      // ---- Mobile only: native share sheet, attaches the image directly ----
+      if (isMobileDevice() && navigator.canShare) {
         const file = new File([blob], "hh-goa-2026.png", { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           try {
@@ -123,8 +129,8 @@ function Index() {
         }
       }
 
-      // ---- Desktop / fallback: upload to Cloudinary so the tweet link
-      // shows a real image preview card via the /share route's og:image ----
+      // ---- Desktop (and mobile fallback): upload to Cloudinary so the
+      // tweet link shows a real image preview card, then open X directly ----
       if (cloudinaryConfigured) {
         try {
           const url = await uploadToCloudinary(blob);
