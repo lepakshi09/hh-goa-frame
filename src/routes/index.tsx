@@ -89,36 +89,22 @@ function Index() {
     a.click();
   };
 
-  const share = async () => {
-    const c = canvasRef.current;
-    const text =
-      tab === "card"
-        ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
-        : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
-    if (c && navigator.canShare) {
-      const blob: Blob | null = await new Promise((res) =>
-        c.toBlob((b) => res(b), "image/png"),
-      );
-      if (blob) {
-        const file = new File([blob], "hh-goa-2026.png", { type: "image/png" });
-        if (navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({ files: [file], text });
-            return;
-          } catch {
-            /* fall through to tweet intent */
-          }
-        }
-      }
-    }
-    window.open(
-      `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(
-        typeof window !== "undefined" ? window.location.href : "",
-      )}`,
-      "_blank",
-      "noopener",
-    );
-  };
+  const share = () => {
+  const text =
+    tab === "card"
+      ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
+      : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
+
+  // Use your deployed URL or a generated image URL
+  const shareUrl = preview ?? "https://hh-goa-frame.vercel.app";
+
+  const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
+    text
+  )}&url=${encodeURIComponent(shareUrl)}`;
+
+  window.open(twitterUrl, "_blank", "noopener");
+};
+
 
   return (
     <div className="min-h-screen bg-sunset text-white">
