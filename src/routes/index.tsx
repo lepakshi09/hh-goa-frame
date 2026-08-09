@@ -90,20 +90,21 @@ function Index() {
   };
 
   const share = () => {
-  const text =
-    tab === "card"
-      ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
-      : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
+    const text =
+      tab === "card"
+        ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
+        : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
 
-  // Use your deployed URL or a generated image URL
-  const shareUrl = preview ?? "https://hh-goa-frame.vercel.app";
+        // Always give a valid URL here
+    const shareUrl = preview ?? "https://hh-goa-frame.vercel.app";
 
-  const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-    text
-  )}&url=${encodeURIComponent(shareUrl)}`;
+    const xUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(
+      text
+      )}&url=${encodeURIComponent(shareUrl)}`;
 
-  window.open(twitterUrl, "_blank", "noopener");
-};
+    window.open(xUrl, "_blank", "noopener,noreferrer");
+  };
+
 
 
   return (
