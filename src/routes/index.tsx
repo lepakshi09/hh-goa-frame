@@ -41,23 +41,65 @@ function Index() {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [converting, setConverting] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const handleFile = useCallback((file: File | undefined) => {
+  const isHeic = (file: File) => {
+    const type = file.type.toLowerCase();
+    const name = file.name.toLowerCase();
+    return (
+      type === "image/heic" ||
+      type === "image/heif" ||
+      name.endsWith(".heic") ||
+      name.endsWith(".heif")
+    );
+  };
+
+  const loadImageFromBlob = (blob: Blob) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("decode-failed"));
+        el.src = String(reader.result);
+      };
+      reader.onerror = () => reject(new Error("read-failed"));
+      reader.readAsDataURL(blob);
+    });
+
+  const handleFile = useCallback(async (file: File | undefined) => {
     if (!file) return;
     setError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const el = new Image();
-      el.onload = () => setImg(el);
-      el.onerror = () =>
-        setError(
-          "That image couldn't be read here (HEIC often needs converting to JPG/PNG first).",
-        );
-      el.src = String(reader.result);
-    };
-    reader.onerror = () => setError("Couldn't read that file. Try another photo.");
-    reader.readAsDataURL(file);
+
+    try {
+      if (isHeic(file)) {
+        // Most browsers (everything but Safari) can't decode HEIC/HEIF
+        // through <img>/Image() at all — convert it to JPEG client-side
+        // first. Dynamic import keeps the WASM decoder out of the main
+        // bundle and avoids SSR issues (this lib is browser-only).
+        setConverting(true);
+        const heic2any = (await import("heic2any")).default;
+        const converted = await heic2any({
+          blob: file,
+          toType: "image/jpeg",
+          quality: 0.9,
+        });
+        const jpegBlob = (Array.isArray(converted) ? converted[0] : converted) as Blob;
+        const el = await loadImageFromBlob(jpegBlob);
+        setImg(el);
+        return;
+      }
+
+      const el = await loadImageFromBlob(file);
+      setImg(el);
+    } catch {
+      setError(
+        "Couldn't read that photo. If it's a HEIC from iPhone, try again or export it as JPG/PNG first.",
+      );
+    } finally {
+      setConverting(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -166,13 +208,16 @@ function Index() {
               htmlFor="photo"
               className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/40 bg-white/5 px-4 py-10 text-center transition hover:border-lime hover:bg-white/10"
             >
-              <span className="font-display text-lg">Upload your photo</span>
+              <span className="font-display text-lg">
+                {converting ? "Converting HEIC…" : "Upload your photo"}
+              </span>
               <span className="mt-1 text-xs text-white/70">JPG, PNG or HEIC</span>
               <input
                 id="photo"
                 type="file"
                 accept="image/*,.heic,.heif"
                 className="hidden"
+                disabled={converting}
                 onChange={(e) => handleFile(e.target.files?.[0])}
               />
             </label>
@@ -253,7 +298,9 @@ function Index() {
                 />
               ) : (
                 <div className="flex aspect-square items-center justify-center px-6 text-center text-sm text-white/60">
-                  Your framed image shows up here the moment you upload a photo.
+                  {converting
+                    ? "Converting your HEIC photo…"
+                    : "Your framed image shows up here the moment you upload a photo."}
                 </div>
               )}
             </div>
