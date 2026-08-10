@@ -39,8 +39,11 @@ function Index() {
   const [role, setRole] = useState("");
   const [title, setTitle] = useState(randomBuilderTitle());
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState<null | "x" | "linkedin" | "instagram">(
+    null,
+  );
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const handleFile = useCallback((file: File | undefined) => {
@@ -94,52 +97,129 @@ function Index() {
   const canvasToBlob = (c: HTMLCanvasElement): Promise<Blob | null> =>
     new Promise((res) => c.toBlob((b) => res(b), "image/png"));
 
-  const share = async () => {
+  const caption =
+    tab === "card"
+      ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
+      : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
+
+  // Uploads the current canvas once and returns the blob + a shareable
+  // page URL (with OG tags) that all three platforms can point at.
+  const prepareShare = async (): Promise<{
+    blob: Blob | null;
+    shareLink: string | null;
+  }> => {
     const c = canvasRef.current;
-    if (!c) return;
+    if (!c) return { blob: null, shareLink: null };
+    const blob = await canvasToBlob(c);
+    if (!blob) return { blob: null, shareLink: null };
 
-    const caption =
-      tab === "card"
-        ? `Locked in for Hacker House Goa 2026 ${title ? `as a ${title}` : ""} 🌴 #FrameInGoa`
-        : "Framed and ready for Hacker House Goa 2026 🌴🔥 #FrameInGoa";
-
-    setSharing(true);
+    if (!cloudinaryConfigured) {
+      return { blob, shareLink: null };
+    }
     try {
-      const blob = await canvasToBlob(c);
+      const url = await uploadToCloudinary(blob);
+      const shareLink = `${window.location.origin}/share?img=${encodeURIComponent(
+        url,
+      )}&name=${encodeURIComponent(name)}&mode=${tab}`;
+      return { blob, shareLink };
+    } catch {
+      setError("Couldn't upload the image for preview — some share options may fall back to download.");
+      return { blob, shareLink: null };
+    }
+  };
+
+  const fallbackDownload = (blob: Blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "hh-goa-2026.png";
+    a.click();
+  };
+
+  const shareToX = async () => {
+    setSharing("x");
+    setNotice(null);
+    try {
+      const { blob, shareLink } = await prepareShare();
       if (!blob) return;
 
-      // Always go straight to X (both mobile and desktop) — no native
-      // OS "share to any app" picker in between.
-      if (cloudinaryConfigured) {
-        try {
-          const url = await uploadToCloudinary(blob);
-          const shareLink = `${window.location.origin}/share?img=${encodeURIComponent(
-            url,
-          )}&name=${encodeURIComponent(name)}&mode=${tab}`;
-          window.open(
-            `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-              caption + " " + shareLink,
-            )}`,
-            "_blank",
-            "noopener",
-          );
-          return;
-        } catch {
-          setError("Couldn't upload the image for preview — downloading instead.");
-        }
-      }
-
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "hh-goa-2026.png";
-      a.click();
+      const text = shareLink ? `${caption} ${shareLink}` : caption;
       window.open(
-        `https://twitter.com/intent/tweet?text=${encodeURIComponent(caption)}`,
+        `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`,
         "_blank",
         "noopener",
       );
+      if (!shareLink) fallbackDownload(blob);
     } finally {
-      setSharing(false);
+      setSharing(null);
+    }
+  };
+
+  const shareToLinkedIn = async () => {
+    setSharing("linkedin");
+    setNotice(null);
+    try {
+      const { blob, shareLink } = await prepareShare();
+      if (!blob) return;
+
+      if (shareLink) {
+        // LinkedIn's share-offsite endpoint only accepts a URL — it pulls
+        // title/description/image from that page's OG meta tags, it does
+        // NOT accept prefilled caption text as a param anymore.
+        window.open(
+          `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
+            shareLink,
+          )}`,
+          "_blank",
+          "noopener",
+        );
+      } else {
+        // No hosted link available — nothing for LinkedIn to preview.
+        // Best we can do is get the image and caption into the user's hands.
+        fallbackDownload(blob);
+        await navigator.clipboard?.writeText(caption).catch(() => {});
+        setNotice(
+          "Couldn't generate a preview link, so we downloaded the image and copied your caption instead — attach it manually on LinkedIn.",
+        );
+      }
+    } finally {
+      setSharing(null);
+    }
+  };
+
+  const shareToInstagram = async () => {
+    setSharing("instagram");
+    setNotice(null);
+    try {
+      const { blob } = await prepareShare();
+      if (!blob) return;
+
+      // Instagram has no web share-intent URL. On mobile with Web Share
+      // API + file support, hand off to the native share sheet so the
+      // user can pick Instagram directly.
+      const file = new File([blob], "hh-goa-2026.png", { type: "image/png" });
+      const canNativeShare =
+        typeof navigator.share === "function" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [file] });
+
+      if (canNativeShare) {
+        try {
+          await navigator.share({ files: [file], text: caption });
+          return;
+        } catch {
+          // user cancelled or share failed — fall through to fallback
+        }
+      }
+
+      // Desktop / unsupported browsers: Instagram can't be opened directly,
+      // so give the user the asset + caption to post manually.
+      fallbackDownload(blob);
+      await navigator.clipboard?.writeText(caption).catch(() => {});
+      setNotice(
+        "Instagram doesn't support direct web sharing — we downloaded your image and copied the caption. Open Instagram and post it from there.",
+      );
+    } finally {
+      setSharing(null);
     }
   };
 
@@ -259,6 +339,12 @@ function Index() {
             </div>
             <canvas ref={canvasRef} className="hidden" />
 
+            {notice && (
+              <p className="mt-3 rounded-xl bg-black/30 px-3 py-2 text-xs text-lime">
+                {notice}
+              </p>
+            )}
+
             <div className="mt-5 flex flex-wrap gap-2">
               <button
                 disabled={!img}
@@ -274,14 +360,36 @@ function Index() {
               >
                 Download JPEG
               </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
               <button
-                disabled={!img || sharing}
-                onClick={share}
-                className="w-full rounded-xl bg-ink px-4 py-3 text-sm font-bold text-lime transition hover:brightness-125 disabled:opacity-40"
+                disabled={!img || sharing !== null}
+                onClick={shareToX}
+                className="rounded-xl bg-ink px-3 py-3 text-sm font-bold text-lime transition hover:brightness-125 disabled:opacity-40"
               >
-                {sharing ? "Preparing…" : "Share with #FrameInGoa"}
+                {sharing === "x" ? "…" : "Share to X"}
+              </button>
+              <button
+                disabled={!img || sharing !== null}
+                onClick={shareToLinkedIn}
+                className="rounded-xl bg-ink px-3 py-3 text-sm font-bold text-lime transition hover:brightness-125 disabled:opacity-40"
+              >
+                {sharing === "linkedin" ? "…" : "Share to LinkedIn"}
+              </button>
+              <button
+                disabled={!img || sharing !== null}
+                onClick={shareToInstagram}
+                className="rounded-xl bg-ink px-3 py-3 text-sm font-bold text-lime transition hover:brightness-125 disabled:opacity-40"
+              >
+                {sharing === "instagram" ? "…" : "Share to Instagram"}
               </button>
             </div>
+            <p className="mt-2 text-center text-[11px] text-white/60">
+              Instagram has no direct web share — on mobile it opens your
+              share sheet; on desktop we download the image and copy your
+              caption for you to post manually.
+            </p>
           </section>
         </div>
 
